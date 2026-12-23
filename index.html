@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live event map - MapLibre demo</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  html, body, #map { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+  .panel { position: absolute; top: 10px; left: 10px; background: #fff; color: #111; padding: 10px 12px;
+           border-radius: 8px; box-shadow: 0 2px 8px #0003; font-size: 13px; }
+  .panel label { display: block; margin-top: 4px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <strong>Live event map (demo data)</strong>
+  <label><input type="checkbox" data-layer="route" checked> Route</label>
+  <label><input type="checkbox" data-layer="places" checked> Fan spots</label>
+  <label><input type="checkbox" data-layer="riders" checked> Live competitors</label>
+</div>
+<script>
+// Illustrative loop near the Nürburgring, not the real track. Order is [lng, lat].
+const route = [
+  [6.940, 50.334], [6.948, 50.338], [6.960, 50.342], [6.972, 50.346], [6.978, 50.353],
+  [6.968, 50.358], [6.952, 50.355], [6.942, 50.348], [6.932, 50.341], [6.940, 50.334]
+];
+
+const point = (coordinates, properties) =>
+  ({ type: 'Feature', geometry: { type: 'Point', coordinates }, properties });
+const collection = features => ({ type: 'FeatureCollection', features });
+
+const places = collection([
+  point([6.9405, 50.3345], { name: 'Start / finish' }),
+  point([6.9730, 50.3465], { name: 'Fan zone' }),
+  point([6.9500, 50.3553], { name: 'Food court' })
+]);
+
+// Position at fraction t (0..1) of the route, counted by segment.
+function along(t) {
+  const s = (t % 1) * (route.length - 1);
+  const i = Math.floor(s), f = s - i;
+  const [a, b] = [route[i], route[i + 1]];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+}
+
+// Simulated feed. A real app would receive these over WebSockets (e.g. Laravel Reverb).
+const riders = [
+  { name: 'Car 7', offset: 0.00, speed: 0.020, color: '#e11d48' },
+  { name: 'Car 23', offset: 0.33, speed: 0.018, color: '#2563eb' },
+  { name: 'Car 44', offset: 0.66, speed: 0.022, color: '#16a34a' }
+];
+const riderData = seconds => collection(riders.map(r =>
+  point(along(r.offset + r.speed * seconds), { name: r.name, color: r.color })));
+
+const map = new maplibregl.Map({
+  container: 'map',
+  style: 'https://tiles.openfreemap.org/styles/liberty',
+  center: [6.955, 50.346],
+  zoom: 13
+});
+map.addControl(new maplibregl.NavigationControl());
+map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: true }));
+
+map.on('load', () => {
+  map.addSource('route', { type: 'geojson',
+    data: { type: 'Feature', geometry: { type: 'LineString', coordinates: route }, properties: {} } });
+  map.addSource('places', { type: 'geojson', data: places });
+  map.addSource('riders', { type: 'geojson', data: riderData(0) });
+
+  map.addLayer({ id: 'route', type: 'line', source: 'route',
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#f59e0b', 'line-width': 5 } });
+  map.addLayer({ id: 'places', type: 'circle', source: 'places',
+    paint: { 'circle-radius': 8, 'circle-color': '#111827', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
+  map.addLayer({ id: 'riders', type: 'circle', source: 'riders',
+    paint: { 'circle-radius': 10, 'circle-color': ['get', 'color'], 'circle-stroke-width': 3, 'circle-stroke-color': '#fff' } });
+
+  for (const id of ['places', 'riders']) {
+    map.on('click', id, e => new maplibregl.Popup()
+      .setLngLat(e.features[0].geometry.coordinates)
+      .setText(e.features[0].properties.name)
+      .addTo(map));
+    map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
+    map.on('mouseleave', id, () => map.getCanvas().style.cursor = '');
+  }
+
+  document.querySelectorAll('[data-layer]').forEach(box => box.addEventListener('change', () =>
+    map.setLayoutProperty(box.dataset.layer, 'visibility', box.checked ? 'visible' : 'none')));
+
+  const started = performance.now();
+  setInterval(() => map.getSource('riders').setData(riderData((performance.now() - started) / 1000)), 200);
+});
+</script>
+</body>
+</html>
