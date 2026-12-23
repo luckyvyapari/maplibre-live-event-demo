@@ -1,14 +1,16 @@
 # Live event map (MapLibre demo)
 
-Small demo: MapLibre GL JS with OpenFreeMap tiles (no API key). Data is simulated.
+A small demo built with MapLibre GL JS and OpenFreeMap tiles (no API key).
 
-Run: `python3 -m http.server 8765`, then open http://localhost:8765
+- Route drawn from GeoJSON
+- Fan spots and moving competitors with popups
+- Layer toggles
+- Positions are simulated, and the route is illustrative
 
-## What to explain in an interview
+## Run
 
-- **Order of coordinates:** `[longitude, latitude]`.
-- **Source and layer:** a source holds data (GeoJSON); a layer says how to draw it.
-- **Live updates:** `map.getSource('riders').setData(...)` redraws moving points without rebuilding the map.
-- **Style:** `['get', 'color']` reads the colour from each feature.
-- **Interaction:** `map.on('click', layerId, ...)` opens a popup; `setLayoutProperty(..., 'visibility', ...)` toggles layers.
-- **Next steps for production:** receive positions over Laravel Reverb, use clustering for many points, and vector tiles for large data.
+```bash
+python3 -m http.server 8765
+```
+
+Then open http://localhost:8765
